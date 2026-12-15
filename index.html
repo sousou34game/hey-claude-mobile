@@ -30,7 +30,7 @@ textarea{flex:1;background:#1d1d22;color:#eee;border:0;border-radius:18px;paddin
 <div id="log"></div>
 <form id="f" onsubmit="return false"><textarea id="t" rows="1" placeholder="Dis-moi quoi faire sur ton PC…"></textarea><button id="go" type="button">➤</button></form>
 <script>
-const ADRESSE='https://api.github.com/repos/sousou34game/hey-claude-mobile/contents/adresse.json';
+const BASE='https://hey-claude-relais-production.up.railway.app';
 const h=new URLSearchParams(location.hash.slice(1));if(h.get('c')){localStorage.c=h.get('c');history.replaceState(null,'',location.pathname)}
 let C=localStorage.c||'';
 const $=i=>document.getElementById(i),log=$('log'),t=$('t'),go=$('go'),pt=$('pt'),qui=$('qui'),dem=$('dem');
@@ -53,14 +53,10 @@ function recu(m){
  else if(m.k==='erreur'){add('er',m.t);etat(false)}
  else if(m.k==='fin'){cur=null;etat(false)}
 }
-async function trouver(){
- const r=await fetch(ADRESSE+'?t='+Date.now(),{headers:{accept:'application/vnd.github.raw+json'},cache:'no-store'});
- if(!r.ok)throw 0;return JSON.parse(await r.text()).url;
-}
 async function brancher(){
  if(es)es.close();pt.classList.remove('on');
  if(!C){$('code').style.display='block';qui.textContent='Code secret manquant';return}
- try{base=await trouver()}catch{qui.textContent='Ton PC normal est introuvable';setTimeout(brancher,10000);return}
+ base=BASE;
  log.innerHTML='';cur=null;
  es=new EventSource(base+'/flux?c='+encodeURIComponent(C));
  es.onopen=()=>pt.classList.add('on');
