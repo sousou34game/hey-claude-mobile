@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e0e10"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Hey Claude">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone.png">
+<title>Hey Claude</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;background:#0e0e10;color:#eee;font:16px -apple-system,system-ui,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #222}
+header div{flex:1}header b{display:block;font-size:17px}#qui{font-size:13px;color:#999}
+#pt{width:10px;height:10px;border-radius:50%;background:#c33;flex:none}#pt.on{background:#3c6}
+header button{background:#1d1d22;color:#ddd;border:0;border-radius:10px;padding:8px 12px;font-size:14px}
+#dem{display:none;margin:12px 14px 0;padding:14px;border:0;border-radius:14px;background:#d97757;color:#111;font-size:16px;font-weight:600}
+#dem.vu{display:block}#dem:disabled{opacity:.5}
+#log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+.m{max-width:88%;padding:10px 13px;border-radius:16px;white-space:pre-wrap;line-height:1.4;word-wrap:break-word}
+.moi{align-self:flex-end;background:#d97757;color:#111}.cl{align-self:flex-start;background:#1d1d22}
+.ou{align-self:flex-start;font-size:13px;color:#888;padding:0 6px}.er{align-self:center;color:#e66;font-size:14px}.st{align-self:center;color:#9ab;font-size:14px}
+form{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #222}
+textarea{flex:1;background:#1d1d22;color:#eee;border:0;border-radius:18px;padding:11px 14px;font:inherit;font-size:16px;resize:none;max-height:120px}
+#go{background:#d97757;border:0;border-radius:50%;width:46px;height:46px;font-size:20px;color:#111;flex:none}
+#go.stop{background:#c33;color:#fff}
+#code{display:none;padding:30px 20px;text-align:center;color:#aaa}#code input{width:100%;margin:14px 0;padding:12px;border-radius:12px;border:0;background:#1d1d22;color:#eee;font-size:16px}
+</style></head><body>
+<header><i id="pt"></i><div><b>Hey Claude</b><span id="qui">Connexion…</span></div><button id="nv">Nouvelle</button></header>
+<button id="dem">Démarrer Hey Claude sur Shadow</button>
+<div id="code">Colle ton code secret (menu de Hey Claude, « Copier le lien du téléphone »).<input id="ci" placeholder="code"><button id="cok">OK</button></div>
+<div id="log"></div>
+<form id="f" onsubmit="return false"><textarea id="t" rows="1" placeholder="Dis-moi quoi faire sur ton PC…"></textarea><button id="go" type="button">➤</button></form>
+<script>
+const ADRESSE='https://api.github.com/repos/sousou34game/hey-claude-mobile/contents/adresse.json';
+const h=new URLSearchParams(location.hash.slice(1));if(h.get('c')){localStorage.c=h.get('c');history.replaceState(null,'',location.pathname)}
+let C=localStorage.c||'';
+const $=i=>document.getElementById(i),log=$('log'),t=$('t'),go=$('go'),pt=$('pt'),qui=$('qui'),dem=$('dem');
+let base=null,es=null,cur=null,occ=false,attenteShadow=false;
+function add(c,x){const d=document.createElement('div');d.className='m '+c;d.textContent=x;log.appendChild(d);log.scrollTop=1e9;return d}
+function etat(o){occ=o;go.textContent=o?'■':'➤';go.classList.toggle('stop',o)}
+function actif(m){
+ qui.textContent=m.qui==='shadow'?'Sur Shadow':m.qui==='origine'?'Sur ton PC normal':'Aucun PC connecté';
+ if(m.shadow)attenteShadow=false;
+ dem.classList.toggle('vu',!m.shadow&&!!m.origine);dem.disabled=attenteShadow;
+ dem.textContent=attenteShadow?'Shadow démarre… patiente':'Démarrer Hey Claude sur Shadow';
+}
+function recu(m){
+ if(m.k==='actif')actif(m);
+ else if(m.k==='moi'){cur=null;add('moi',m.t);etat(true)}
+ else if(m.k==='bloc')cur=null;
+ else if(m.k==='texte'){if(!cur)cur=add('cl','');cur.textContent+=m.t;log.scrollTop=1e9}
+ else if(m.k==='outil')add('ou','· '+m.t);
+ else if(m.k==='statut'){cur=null;add('st',m.t)}
+ else if(m.k==='erreur'){add('er',m.t);etat(false)}
+ else if(m.k==='fin'){cur=null;etat(false)}
+}
+async function trouver(){
+ const r=await fetch(ADRESSE+'?t='+Date.now(),{headers:{accept:'application/vnd.github.raw+json'},cache:'no-store'});
+ if(!r.ok)throw 0;return JSON.parse(await r.text()).url;
+}
+async function brancher(){
+ if(es)es.close();pt.classList.remove('on');
+ if(!C){$('code').style.display='block';qui.textContent='Code secret manquant';return}
+ try{base=await trouver()}catch{qui.textContent='Ton PC normal est introuvable';setTimeout(brancher,10000);return}
+ log.innerHTML='';cur=null;
+ es=new EventSource(base+'/flux?c='+encodeURIComponent(C));
+ es.onopen=()=>pt.classList.add('on');
+ es.onerror=()=>{pt.classList.remove('on');qui.textContent='Reconnexion…';es.close();es=null;setTimeout(brancher,4000)};
+ es.onmessage=e=>recu(JSON.parse(e.data));
+}
+const post=(u,b)=>base&&fetch(base+u,{method:'POST',headers:{Authorization:'Bearer '+C,'content-type':'application/json'},body:JSON.stringify(b||{})}).catch(()=>add('er','Envoi impossible, je me reconnecte.'));
+function envoyer(){if(occ){post('/arreter');return}const x=t.value.trim();if(!x)return;t.value='';t.style.height='';post('/demander',{t:x})}
+go.onclick=envoyer;
+t.oninput=()=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
+$('nv').onclick=()=>{post('/nouvelle');log.innerHTML=''};
+dem.onclick=()=>{attenteShadow=true;dem.disabled=true;dem.textContent='Shadow démarre… patiente';post('/demarrer')};
+$('cok').onclick=()=>{C=$('ci').value.trim();localStorage.c=C;$('code').style.display='none';brancher()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!es)brancher()});
+brancher();
+</script></body></html>
