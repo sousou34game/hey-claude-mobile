@@ -853,9 +853,15 @@ envoyerBtn.onclick = async () => {
 saisie.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer:fine)').matches) { e.preventDefault(); envoyerBtn.onclick() } })
 
 // ───────── dictée : enregistrement → Whisper sur le PC (ou dictée de l'iPhone en secours) ─────────
-let enreg = null
+let enreg = null, pcDictee = ''
+// la dictée passe par le PC qui a Whisper (celui à qui tu parles, sinon l'autre s'il est allumé)
+function pcAvecWhisper() {
+  const c = cible(), a = c === 'shadow' ? 'origine' : 'shadow'
+  return cap(c).includes('whisper') ? c : S[a] && cap(a).includes('whisper') ? a : ''
+}
 async function micro() {
-  if (cap().includes('whisper') && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) return enregistrer()
+  pcDictee = pcAvecWhisper()
+  if (pcDictee && navigator.mediaDevices?.getUserMedia && window.MediaRecorder) return enregistrer()
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
   if (SR) return reconnaissance(SR)
   toast('Utilise le micro du clavier de l’iPhone pour dicter')
@@ -907,7 +913,7 @@ async function envoyerDictee(blob) {
   document.body.classList.remove('enreg'); document.body.classList.add('transcrit')
   try {
     dicteeId = await televerser(blob, 'dictee.' + (/mp4|aac/.test(blob.type) ? 'm4a' : 'webm'))
-    const r = await ordre('dictee', { id: dicteeId })
+    const r = await ordre('dictee', { id: dicteeId, cible: pcDictee || cible() })
     if (!r.ok) throw new Error(r.erreur || 'PC pas joignable')
   } catch (e) { document.body.classList.remove('transcrit'); toast('⚠ Dictée : ' + e.message, 4500) }
 }
