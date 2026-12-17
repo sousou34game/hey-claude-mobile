@@ -772,7 +772,7 @@ function recu(m) {
   }
   if (m.k === 'debut') { if (!cur) nouvelEchange('', m.de || cible()); if (m.modele) cur.r.querySelector('.modele').textContent = MODELES[m.modele] || m.modele; VOIX.nouveauTour(); rendre(); return }
   if (m.k === 'statut' && !cur) {
-    if (/bascule|retour|prêt|déconnecté|mise à jour/i.test(m.t)) { const e = nouvelEchange('', m.de || cible()); e.txt.textContent = m.t; e.r.classList.add('systeme'); e.act.remove(); e.fini = true; cur = null }
+    if (/^(Shadow est prêt|Shadow s'est déconnecté|Mise à jour demandée|Aucun PC)|bascule|retour sur/i.test(m.t)) { const e = nouvelEchange('', m.de || cible()); e.txt.textContent = m.t; e.r.classList.add('systeme'); e.act.remove(); e.fini = true; cur = null }
     return
   }
   if (!cur) nouvelEchange('', m.de || cible())
