@@ -147,7 +147,8 @@
   .q .pj span { font-size: 13px; padding: 6px 10px; border-radius: 10px; background: rgba(0,0,0,.25); }
   .r { padding: 0 2px; font-size: 16px; line-height: 1.58; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
   .r .tete { display: flex; align-items: center; gap: 7px; }
-  .r .tete img { width: 26px; height: 26px; margin: -3px -2px -3px -4px; }
+  .r .tete img, .r .tete canvas.mini { width: 26px; height: 26px; margin: -3px -2px -3px -4px; }
+  .r .tete canvas.mini { width: 34px; height: 34px; margin: -7px -6px -7px -8px; }
   .r .de { font-size: 13px; color: var(--doux); font-weight: 600; }
   .r .modele { font-size: 11px; color: var(--claude-clair); background: rgba(217,119,87,.13); padding: 1px 7px; border-radius: 99px; font-weight: 600; }
   .r .modele:empty { display: none; }
@@ -208,7 +209,17 @@
   @keyframes apparait { from { opacity: 0; transform: translateY(10px) scale(.97); filter: blur(5px); } }
 
   /* ───── barre de saisie ───── */
-  #pied { padding: 8px 12px calc(var(--bas) + 10px); }
+  #pied { position: relative; padding: 8px 12px calc(var(--bas) + 10px); }
+  /* Mini qui écoute pendant la dictée */
+  #mini-ecoute { position: absolute; left: 0; right: 0; bottom: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none;
+    opacity: 0; transform: translateY(30px) scale(.7); transition: opacity .3s, transform .55s var(--ressort); }
+  body.enreg #mini-ecoute, body.transcrit #mini-ecoute { opacity: 1; transform: none; }
+  #mini-ecoute .mini { width: 140px; height: 140px; pointer-events: auto; }
+  #mini-ecoute .bulle { animation: none; }
+  #mini-ecoute .bulle span { display: none; }
+  body.enreg #mini-ecoute .b1, body.transcrit #mini-ecoute .b2 { display: inline; }
+  body.enreg #fil-defile, body.transcrit #fil-defile { filter: blur(3px) brightness(.6); transition: filter .4s; }
+  #fil-defile { transition: filter .4s; }
   #barre { position: relative; border-radius: 28px; background: rgba(34,32,30,.82); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
     border: 1px solid rgba(255,255,255,.1); box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; transition: border-color .3s; }
   #barre:focus-within { border-color: rgba(217,119,87,.4); }
@@ -372,6 +383,7 @@
     </div>
   </div>
   <footer id="pied">
+    <div id="mini-ecoute"><div class="bulle"><span class="b1">Je t’écoute…</span><span class="b2">J’écris ce que tu as dit…</span></div><canvas class="mini"></canvas></div>
     <form id="barre" autocomplete="off" onsubmit="return false">
       <div id="pieces"></div>
       <div class="ligne-saisie">
@@ -534,7 +546,11 @@ const MINI = (() => {
   function image() {
     const now = pr(), dt = Math.min(.05, (now - dernier) / 1000), t = now / 1000
     dernier = now
+    for (let k = toiles.length - 1; k >= 0; k--) if (!toiles[k].cv.isConnected) toiles.splice(k, 1)
     for (const o of toiles) {
+      if (o.cv.classList.contains('vivant') && !o.cv.closest('.r')?.querySelector('.activite')) {   // réponse finie : il redevient un portrait
+        const i = new Image(); i.src = PORTRAIT; i.alt = ''; o.cv.replaceWith(i); continue
+      }
       if (!o.cv.offsetParent) continue
       const r = o.cv.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1)
       const w = Math.round(r.width * d), hh = Math.round(r.height * d)
@@ -654,6 +670,16 @@ function brancher() {
   es.onerror = () => { S.connecte = false; rendre(); es.close(); es = null; setTimeout(brancher, 2000) }
   es.onmessage = e => { try { recu(JSON.parse(e.data)) } catch (err) { console.error(err) } }
 }
+const VERSION_PAGE = 'mini-2'
+async function verifierVersion() {
+  try {
+    const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text()
+    const v = (t.match(/VERSION_PAGE = '([^']+)'/) || [])[1]
+    if (v && v !== VERSION_PAGE && !S.occupe && !document.body.classList.contains('enreg')) location.reload()
+  } catch { /* hors ligne */ }
+}
+setTimeout(verifierVersion, 3000)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) verifierVersion() })
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !es) brancher(); if (!document.hidden && directOn) post('/direct', { on: true, cible: directCible }) })
 
 // ───────── écran : capture et direct ─────────
@@ -786,8 +812,9 @@ function nouvelEchange(q, de, pieces) {
   const e = document.createElement('div'); e.className = 'echange'
   if (q || (pieces && pieces.length)) e.append(bulleQuestion(q, pieces))
   const r = document.createElement('div'); r.className = 'r'
-  r.innerHTML = `<div class="tete"><img src="${PORTRAIT}" alt=""><span class="de">${nomPc(de)}</span><span class="modele"></span></div><details class="pensee"><summary>Raisonnement</summary><div></div></details><div class="outils"></div><div class="txt"></div><div class="captures"></div><div class="fichiers"></div><div class="activite"><span class="point"><i></i><i></i><i></i></span><span>Claude réfléchit…</span></div>`
+  r.innerHTML = `<div class="tete"><canvas class="mini vivant" data-etat="reflexion"></canvas><span class="de">${nomPc(de)}</span><span class="modele"></span></div><details class="pensee"><summary>Raisonnement</summary><div></div></details><div class="outils"></div><div class="txt"></div><div class="captures"></div><div class="fichiers"></div><div class="activite"><span class="point"><i></i><i></i><i></i></span><span>Claude réfléchit…</span></div>`
   e.append(r); $('#fil').append(e)
+  MINI.inscrire(r.querySelector('canvas.vivant'))
   cur = { e, r, txt: r.querySelector('.txt'), brut: '', pensee: r.querySelector('.pensee'), outils: r.querySelector('.outils'), captures: r.querySelector('.captures'), fichiers: r.querySelector('.fichiers'), act: r.querySelector('.activite'), q, de, chemins: new Set(), fini: false }
   defiler(true)
   return cur
@@ -900,7 +927,7 @@ function recu(m) {
   }
   if (!cur) nouvelEchange('', m.de || cible())
   const act = cur.act.querySelector('span:last-child')
-  if (m.k === 'texte') { cur.brut += m.t; cur.e._brut = cur.brut; cur.e._de = cur.de; if (act) act.textContent = 'Claude écrit…'; majTexte() }
+  if (m.k === 'texte') { const av = cur.r.querySelector('canvas.vivant'); if (av) av.dataset.etat = 'parle'; cur.brut += m.t; cur.e._brut = cur.brut; cur.e._de = cur.de; if (act) act.textContent = 'Claude écrit…'; majTexte() }
   else if (m.k === 'bloc') { if (cur.brut && !/\n\s*$/.test(cur.brut)) cur.brut += '\n\n' }
   else if (m.k === 'pensee') { cur.pensee.classList.add('plein'); const d = cur.pensee.querySelector('div'); d.textContent += m.t; d.scrollTop = d.scrollHeight; if (act && !cur.brut) act.textContent = 'Claude réfléchit…' }
   else if (m.k === 'outil') { const d = document.createElement('div'); d.className = 'outil'; d.textContent = m.t; cur.outils.append(d); while (cur.outils.children.length > 4) cur.outils.firstChild.remove(); if (act) act.textContent = m.t }
