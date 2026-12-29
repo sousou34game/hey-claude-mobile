@@ -421,6 +421,7 @@
     <button class="ligne-plus" id="plus-nouvelle"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Nouvelle conversation</span></button>
     <button class="ligne-plus" id="plus-capture"><svg viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.3" r="3.4"/></svg><span>Capture de l’écran du PC</span></button>
     <button class="ligne-plus" id="plus-autre"><svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg><span id="plus-autre-txt">Parler à l’autre PC</span></button>
+    <button class="ligne-plus" id="plus-notifs" role="switch" aria-checked="false"><svg viewBox="0 0 24 24"><path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 5 2 6.5 2 6.5h-15s2-1.5 2-6.5zM10 19.5a2.2 2.2 0 0 0 4 0"/></svg><span>Me prévenir quand Claude a fini</span><small id="notifs-etat"></small></button>
     <div class="sep"></div>
     <div class="jauges" id="jauges">
       <div class="jauge"><div><span>Limite des 5 heures</span><span id="j5">—</span></div><i><b id="j5b" style="width:0"></b></i></div>
@@ -670,7 +671,7 @@ function brancher() {
   es.onerror = () => { S.connecte = false; rendre(); es.close(); es = null; setTimeout(brancher, 2000) }
   es.onmessage = e => { try { recu(JSON.parse(e.data)) } catch (err) { console.error(err) } }
 }
-const VERSION_PAGE = 'mini-2'
+const VERSION_PAGE = 'notifs-1'
 async function verifierVersion() {
   try {
     const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text()
@@ -1138,6 +1139,49 @@ function jauges(m) {
   $('#j5').textContent = fmt(m.cinq); $('#j5b').style.width = (m.cinq?.pct || 0) + '%'
   $('#j7').textContent = fmt(m.semaine); $('#j7b').style.width = (m.semaine?.pct || 0) + '%'
 }
+
+// ───────── notifications : Claude a fini, attend une réponse, ou Shadow est prêt ─────────
+// Le relais prévient seulement pour ce qui est demandé depuis ce téléphone, et jamais quand la page est sous les yeux
+// (d'où le signe de vie toutes les 20 s tant qu'elle est visible).
+const NOTIFS = (() => {
+  const CLE = 'BL-QM0YVhMF9sP7U6uFkMUfTxJ5tzpCZJZVIUX6v4HAxzhrDR9bRxt5jgjwnj5lNutBAH42VY8zqd-QTWjAzI6w'
+  const possible = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+  let sub = null
+  const voulu = () => localStorage.notifs === '1' && possible && Notification.permission === 'granted'
+  const envoyer = (u, o) => fetch(BASE + '/notif/claude' + u, { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + C, 'content-type': 'application/json' }, body: JSON.stringify(o) }).then(r => r.json()).catch(() => ({ ok: false }))
+  const signe = plus => sub && C ? envoyer('', { sub, present: !document.hidden, ...plus }) : Promise.resolve({ ok: false })
+  async function abonner() {
+    await navigator.serviceWorker.register('./sw.js')
+    const reg = await navigator.serviceWorker.ready
+    const s = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(CLE.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) })
+    sub = s.toJSON()
+  }
+  function rendreEtat() {
+    const on = voulu()
+    $('#notifs-etat').textContent = on ? 'Activé' : possible && Notification.permission === 'denied' ? 'Bloqué' : 'Désactivé'
+    $('#plus-notifs').setAttribute('aria-checked', on)
+  }
+  $('#plus-notifs').onclick = async () => {
+    if (!possible) return toast('Ouvre Hey Claude depuis ton écran d’accueil (Partager, puis Sur l’écran d’accueil)', 5000)
+    if (voulu()) {
+      const e = sub?.endpoint; sub = null; localStorage.notifs = '0'; rendreEtat()
+      if (e) envoyer('/stop', { endpoint: e })
+      try { await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe() } catch { /* déjà coupé */ }
+      return
+    }
+    // iOS : la demande doit partir de l'appui lui-même
+    if (await Notification.requestPermission() !== 'granted') { rendreEtat(); return toast('Autorise Hey Claude dans Réglages › Notifications', 5000) }
+    let r; try { await abonner(); r = await signe({ essai: true }) } catch { r = { ok: false } }
+    localStorage.notifs = r.ok ? '1' : '0'; if (!r.ok) sub = null
+    rendreEtat()
+    toast(r.ok ? 'Un essai arrive dans 5 secondes' : '⚠ Notifications pas activées, réessaie', 4000)
+  }
+  document.addEventListener('visibilitychange', () => { signe(); rendreEtat() })
+  setInterval(() => { if (!document.hidden) signe() }, 20000)
+  rendreEtat()
+  if (voulu()) abonner().then(() => signe()).catch(() => {})
+  return { etat: rendreEtat }
+})()
 
 document.querySelectorAll('.suggestions button').forEach(b => b.onclick = () => {
   VOIX.debloquer()
